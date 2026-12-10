@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Tracker – Sandeep Miriyala</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f3a5f">
-<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#000633">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Job Tracker">
 <style>
-  :root { --navy:#1f3a5f; --ink:#1d2430; --muted:#5b6576; --line:#e3e6eb; --bg:#f4f6f9; --green:#1f8a4c; --amber:#c98a00; --red:#c0392b; --blue:#2563eb; }
+  :root { --navy:#000633; --brand:#0053ED; --ink:#1d2430; --muted:#5b6576; --line:#e3e6eb; --bg:#f4f6f9; --green:#1f8a4c; --amber:#c98a00; --red:#c0392b; --blue:#2563eb; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width:1180px; margin:0 auto; padding:20px 16px 60px; }
@@ -48,7 +49,7 @@
   .tab span { opacity:.7; margin-left:4px; }
   .bar2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; background:#fff; padding:10px 12px; border-radius:12px; border:1px solid var(--line); margin-bottom:12px; }
   .bar2 label { font-size:14px; display:flex; gap:8px; align-items:center; }
-  input[type=text], select { border:1px solid #cfd4dc; border-radius:8px; padding:7px 9px; font-size:14px; background:#fff; }
+  input[type=text], input[type=date], select { border:1px solid #cfd4dc; border-radius:8px; padding:7px 9px; font-size:14px; background:#fff; }
   #q { flex:1; min-width:200px; }
 
   .job { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; grid-template-columns:60px 1fr auto; gap:14px; margin-bottom:10px; }
@@ -84,14 +85,20 @@
     .job { grid-template-columns:52px 1fr; }
     .actions { grid-column:1 / -1; justify-items:start; }
   }
+  .brandrow { display:flex; align-items:center; gap:12px; }
+  .logo { border-radius:10px; flex:none; }
+  #allDates.on { background:var(--navy); color:#fff; border-color:var(--navy); }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <div>
+    <div class="brandrow">
+      <img src="icons/icon.svg" alt="" width="40" height="40" class="logo">
+      <div>
       <h1>Job Tracker</h1>
       <p class="sub" id="sub">.NET + Agentic AI roles · Sandeep Miriyala</p>
+      </div>
     </div>
     <div class="hbtns">
       <button id="install" class="green">Install app</button>
@@ -117,6 +124,8 @@
 
   <div class="tabs" id="tabs"></div>
   <div class="bar2">
+    <label>Found on <input type="date" id="jobDate" aria-label="Show jobs first found on this date"></label>
+    <button id="allDates" type="button" title="Show jobs from every date">All dates</button>
     <label>Min score <b id="minv">40</b> <input type="range" id="min" min="0" max="100" step="5" value="40"></label>
     <input type="text" id="q" placeholder="Search title, company, city…">
     <label>Sort <select id="sort"><option value="score">Best match</option><option value="date">Newest</option></select></label>
@@ -148,7 +157,7 @@
 <script>
 const STATUSES = ["New", "Shortlisted", "Applied", "Interview", "Offer", "Rejected", "Not interested"];
 const TABS = [
-  ["todo", "To apply"], ["newtoday", "New today"], ["Shortlisted", "Shortlisted"], ["Applied", "Applied"],
+  ["todo", "To apply"], ["Shortlisted", "Shortlisted"], ["Applied", "Applied"],
   ["Interview", "Interview"], ["Offer", "Offer"], ["Rejected", "Rejected"], ["all", "All"],
 ];
 const $ = (id) => document.getElementById(id);
@@ -157,7 +166,9 @@ const color = (s) => (s >= 75 ? "#1f8a4c" : s >= 60 ? "#c98a00" : "#7a8394");
 const todayStr = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 let data = { jobs: [], runs: [] };
-let tab = "todo", source = "", tracker = {}, edits = {};
+let tab = "todo", source = "", selectedDate = "", tracker = {}, edits = {};
+// Empty date = all dates; otherwise only jobs first found on that day
+const jobsForSelectedDate = () => (selectedDate ? data.jobs.filter((j) => j.first_seen === selectedDate) : data.jobs);
 try { tracker = JSON.parse(localStorage.getItem("tracker") || "{}"); } catch (e) {}
 try { edits = JSON.parse(localStorage.getItem("edits") || "{}"); } catch (e) {}
 const save = () => { try { localStorage.setItem("tracker", JSON.stringify(tracker)); localStorage.setItem("edits", JSON.stringify(edits)); } catch (e) {} };
@@ -169,19 +180,18 @@ function inTab(j, t) {
   const s = statusOf(j);
   if (t === "all") return true;
   if (t === "todo") return s === "New" || s === "Shortlisted";
-  if (t === "newtoday") return j.first_seen === todayStr();
   return s === t;
 }
 
 function renderStats() {
-  const jobs = data.jobs;
+  const jobs = jobsForSelectedDate();
   const count = (fn) => jobs.filter(fn).length;
   const all = Object.values(tracker);
   const tcount = (fn) => all.filter(fn).length; // tracker keeps history even after old jobs drop off
   const appliedToday = tcount((t) => t.applied === todayStr());
   const items = [
     ["all", "Jobs found", jobs.length, "var(--navy)"],
-    ["newtoday", "New today", count((j) => j.first_seen === todayStr()), "var(--blue)"],
+    ["today", "New today", data.jobs.filter((j) => j.first_seen === todayStr()).length, "var(--blue)"],
     ["todo", "Not applied", count((j) => ["New", "Shortlisted"].includes(statusOf(j))), "var(--amber)"],
     ["Applied", "Total applied", tcount((t) => !!t.applied), "var(--green)"],
     ["Applied", "Applied today", appliedToday, "var(--green)"],
@@ -205,20 +215,22 @@ function renderChart() {
 
 function renderSources() {
   const by = {};
-  data.jobs.forEach((j) => (by[j.source] = (by[j.source] || 0) + 1));
+  const jobs = jobsForSelectedDate();
+  jobs.forEach((j) => (by[j.source] = (by[j.source] || 0) + 1));
   const list = Object.entries(by).sort((a, b) => b[1] - a[1]);
-  $("sources").innerHTML = `<span class="chip ${source ? "" : "on"}" data-src="">All ${data.jobs.length}</span>` +
+  $("sources").innerHTML = `<span class="chip ${source ? "" : "on"}" data-src="">All ${jobs.length}</span>` +
     list.map(([s, n]) => `<span class="chip ${source === s ? "on" : ""}" data-src="${esc(s)}">${esc(s)} ${n}</span>`).join("");
 }
 
 function renderTabs() {
-  $("tabs").innerHTML = TABS.map(([k, l]) => `<div class="tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}<span>${data.jobs.filter((j) => inTab(j, k)).length}</span></div>`).join("");
+  const jobs = jobsForSelectedDate();
+  $("tabs").innerHTML = TABS.map(([k, l]) => `<div class="tab ${tab === k ? "on" : ""}" data-tab="${k}">${l}<span>${jobs.filter((j) => inTab(j, k)).length}</span></div>`).join("");
 }
 
 function renderList() {
   const min = +$("min").value, q = $("q").value.toLowerCase(), sort = $("sort").value;
   $("minv").textContent = min;
-  let jobs = data.jobs.filter((j) => inTab(j, tab) && (!source || j.source === source) && (tab !== "todo" && tab !== "newtoday" && tab !== "all" ? true : j.score >= min) &&
+  let jobs = jobsForSelectedDate().filter((j) => inTab(j, tab) && (!source || j.source === source) && (tab !== "todo" && tab !== "all" ? true : j.score >= min) &&
     (!q || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(q)));
   jobs.sort(sort === "date" ? (a, b) => (b.first_seen || "").localeCompare(a.first_seen || "") || b.score - a.score : (a, b) => b.score - a.score);
   if (!jobs.length) { $("list").innerHTML = `<div class="empty">No jobs here. Try another tab, a different source, or move the Min score slider left.</div>`; return; }
@@ -277,8 +289,38 @@ $("dCopy").onclick = async () => { try { await navigator.clipboard.writeText($("
 $("dClose").onclick = () => { $("dlg").close(); renderList(); };
 
 // ---------- Events ----------
+$("jobDate").max = todayStr();
+const syncDateBtn = () => $("allDates").classList.toggle("on", !selectedDate);
+syncDateBtn();
+$("jobDate").addEventListener("change", () => {
+  selectedDate = $("jobDate").value;
+  source = "";
+  syncDateBtn();
+  renderAll();
+});
+$("allDates").addEventListener("click", () => {
+  selectedDate = "";
+  $("jobDate").value = "";
+  source = "";
+  syncDateBtn();
+  renderAll();
+});
 document.addEventListener("click", (e) => {
-  const st = e.target.closest("[data-tab]"); if (st) { tab = st.dataset.tab; renderTabs(); renderList(); window.scrollTo({ top: $("tabs").offsetTop - 10, behavior: "smooth" }); }
+  const st = e.target.closest("[data-tab]"); if (st) {
+    if (st.dataset.tab === "today") {
+      selectedDate = todayStr();
+      $("jobDate").value = selectedDate;
+      tab = "all";
+      source = "";
+      syncDateBtn();
+      renderAll();
+    } else {
+      tab = st.dataset.tab;
+      renderTabs();
+      renderList();
+    }
+    window.scrollTo({ top: $("tabs").offsetTop - 10, behavior: "smooth" });
+  }
   const ch = e.target.closest("[data-src]"); if (ch) { source = ch.dataset.src; renderSources(); renderList(); }
   const lt = e.target.closest("[data-letter]"); if (lt) openLetter(lt.dataset.letter);
 });

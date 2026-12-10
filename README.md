@@ -1,6 +1,6 @@
 # Job Tracker – Rust Job Agent + Dashboard (PWA)
 
-Four times a day (10 AM, 1 PM, 4 PM, 8 PM IST) a GitHub Action runs a **Rust** agent that:
+Four times a day (around 10 AM, 1 PM, 4 PM and 8 PM IST) a GitHub Action runs a **Rust** agent that:
 
 1. Uses **Groq web search** to find public job listings on **LinkedIn, Naukri, Indeed, Foundit, Instahyre, Glassdoor, Hirist** and company career pages, plus free **Remotive** remote jobs.
 2. Removes dead links and duplicates, and keeps history from earlier runs (30 days).
@@ -31,17 +31,37 @@ You apply yourself – the agent never logs in to any site or applies for you.
 | `profile.json` | **Your settings** – name, email, phone, summary, search lines, skills, limits |
 | `site/index.html` | Dashboard (tracker, charts, cover letters) |
 | `site/sw.js`, `site/manifest.webmanifest`, `site/icons/` | PWA (install + offline) |
-| `.github/workflows/job-agent.yml` | Schedule: 10 AM, 1 PM, 4 PM, 8 PM IST |
+| `.github/workflows/job-agent.yml` | Hourly check → runs the agent once per time slot, then deploys |
 
 ## Change what it searches for
-Edit `profile.json` → `searches`. They run in 4 groups of 4 – the first 4 lines at 10 AM, the next 4 at 1 PM, then 4 PM, then 8 PM – so every site is covered once a day. Write them like Google searches, e.g. `site:naukri.com .NET technical lead Hyderabad`.
+Edit `profile.json` → `searches`. Each run uses `searches_per_run` lines (default 2) and moves on to the next lines in the following run, so all 16 lines are covered every 2 days while staying inside Groq's free daily tokens. Write them like Google searches, e.g. `site:naukri.com .NET technical lead Hyderabad`.
+
+## How the schedule works
+GitHub often runs cron jobs late or skips them. So the workflow checks **every hour from 10:11 AM to 11:11 PM IST**. Each check reads the run log in your live `jobs.json` and runs the agent only if the current slot hasn't run yet today:
+
+| Slot | IST window |
+|---|---|
+| 0 | 10:00 AM – 12:59 PM |
+| 1 | 1:00 PM – 3:59 PM |
+| 2 | 4:00 PM – 7:59 PM |
+| 3 | 8:00 PM – 11:59 PM |
+
+If GitHub drops one trigger, the next hour catches up. A skipped check takes a few seconds. **Run workflow** always runs, and counts as that slot's run.
+
+## Dashboard filters
+- **Found on** shows only jobs first found on that date. **All dates** (the default) shows everything.
+- Clicking the **New today** card jumps to today's jobs.
 
 ## Tracker data
 - Your statuses (Applied, Interview…) and edited letters are saved in the browser on each device.
 - Use **Backup** to download them and **Restore** on another device.
 
 ## Good to know
-- One day uses about 16 web searches + up to 120 AI scores + up to 32 cover letters, within Groq's free daily limits. If Groq hits a limit, the run continues with keyword scores.
+- One day uses about 8 web searches. When `gpt-oss-120b` reaches its daily limit the agent switches to `gpt-oss-20b`; scoring and letters run on Qwen to save search tokens. If every model hits a limit, the run continues with keyword scores.
 - AI web search can occasionally return an old or filled posting. Dead links are removed automatically, but check the job page before applying.
 - Recruiter emails appear only when the posting itself shows one – the agent never guesses emails.
-- GitHub can start scheduled runs a little late, and pauses schedules after 60 days with no commits (re-enable in the Actions tab).
+- GitHub pauses schedules after 60 days with no commits. You'll get an email; re-enable it in the Actions tab, or push any small change.
+- `experience_years` can be a decimal, e.g. `14.5`.
+
+
+Icons: YuktAI brand mark.
